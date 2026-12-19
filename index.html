@@ -1956,6 +1956,7 @@ function generarClave() {
 }
 async function prepararMicrosoft(accion, d) {
   if (accion === 'login') return { correo: d.correo, claveHash: await hashClave(d.correo, d.clave) };
+  if (accion === 'nuevaClave') return { correo: d.correo, codigo: d.codigo, nuevaHash: await hashClave(d.correo, d.nueva) };
   if (accion === 'cambiarClave') return { actualHash: await hashClave(S.user.correo, d.actual), nuevaHash: await hashClave(S.user.correo, d.nueva) };
   if ((accion === 'guardarUsuario' && d.nuevo) || accion === 'restablecer') {
     const correo = accion === 'restablecer' ? d.correo : d.usuario.correo, clave = generarClave();
@@ -1975,7 +1976,9 @@ async function api(accion, datos = {}) {
 /* ---------- abrir / cerrar ---------- */
 function abrir() {
   root.hidden = false; document.body.classList.add('pt-open');
-  if (location.hash !== '#admin') history.replaceState(null, '', '#admin');
+  const m = location.hash.match(/reset=([\w-]+)&correo=([^&]+)/);
+  if (m) return pantallaNuevaClave(decodeURIComponent(m[2]), m[1]);
+  if (!location.hash.startsWith('#admin')) history.replaceState(null, '', '#admin');
   if (S.token) { pantallaCarga(); api('yo').then(j => { if (j.ok) { S.user = j.usuario; entrar(); } else pantallaLogin(); }).catch(() => pantallaLogin()); }
   else pantallaLogin();
 }
@@ -2006,8 +2009,10 @@ function pantallaLogin(msg) {
     <div class="pt-pw"><input class="pt-inp pt-f" id="ptPass" type="password" autocomplete="current-password" required><button type="button" class="pt-icon" id="ptEye" aria-label="Mostrar contraseña">${ic('eye')}</button></div>
     ${msg ? `<div class="pt-err">${esc(msg)}</div>` : '<div id="ptErr"></div>'}
     <button class="pt-btn p pt-f" style="margin-top:16px" id="ptGo">Entrar</button>
-    <button type="button" class="pt-back" id="ptBack">${ic('back')}Volver al formulario</button>
+    <button type="button" class="pt-back" id="ptOlvide" style="margin-top:12px;color:#3567cf">¿Olvidaste tu contraseña?</button>
+    <button type="button" class="pt-back" id="ptBack" style="margin-top:4px">${ic('back')}Volver al formulario</button>
   </form></div></div>`;
+  root.querySelector('#ptOlvide').onclick = () => pantallaOlvide(root.querySelector('#ptMail').value);
   root.querySelector('#ptEye').onclick = () => { const i = root.querySelector('#ptPass'); i.type = i.type === 'password' ? 'text' : 'password'; };
   root.querySelector('#ptBack').onclick = cerrarPortal;
   root.querySelector('#ptLogin').onsubmit = async e => {
@@ -2020,6 +2025,47 @@ function pantallaLogin(msg) {
     } catch (err) { pantallaLogin('No se pudo conectar. Revisa tu internet.'); }
   };
   setTimeout(() => { const m = root.querySelector('#ptMail'); m && m.focus(); }, 50);
+}
+
+/* ---------- recuperar contraseña ---------- */
+function pantallaOlvide(correo, msg, ok) {
+  root.innerHTML = `<div class="pt-main"><div class="pt-auth"><form class="pt-authc" id="ptOl">
+    <div class="pt-logo"><img src="${LOGO}" alt="bia"></div>
+    <h2>Recuperar contraseña</h2><p class="s">Escribe tu correo y te enviaremos ${MODO === 'microsoft' ? 'un enlace para crear una contraseña nueva' : 'una contraseña nueva'}.</p>
+    <label class="pt-lab" for="olMail">Correo</label><input class="pt-inp pt-f" id="olMail" type="email" required value="${esc(correo || '')}" placeholder="nombre@empresa.com">
+    ${msg ? `<div class="${ok ? 'pt-note' : 'pt-err'}">${esc(msg)}</div>` : ''}
+    <button class="pt-btn p pt-f" style="margin-top:16px" id="olGo">Enviar</button>
+    <button type="button" class="pt-back" id="olBack">${ic('back')}Volver a iniciar sesión</button></form></div></div>`;
+  root.querySelector('#olBack').onclick = () => pantallaLogin();
+  root.querySelector('#ptOl').onsubmit = async e => {
+    e.preventDefault();
+    const c = root.querySelector('#olMail').value.trim(), b = root.querySelector('#olGo'); b.disabled = true; b.innerHTML = '<span class="pt-spin"></span>';
+    try { const j = await api('olvide', { correo: c }); pantallaOlvide(c, j.mensaje || 'Si el correo está registrado, te enviamos las instrucciones. Revisa también Correo no deseado.', true); }
+    catch (err) { pantallaOlvide(c, 'No se pudo conectar. Revisa tu internet.'); }
+  };
+}
+function pantallaNuevaClave(correo, codigo, msg) {
+  root.innerHTML = `<div class="pt-main"><div class="pt-auth"><form class="pt-authc" id="ptNc">
+    <div class="pt-logo"><img src="${LOGO}" alt="bia"></div>
+    <h2>Crea tu contraseña nueva</h2><p class="s">${esc(correo)}</p>
+    <label class="pt-lab" for="ncN">Nueva contraseña</label><input class="pt-inp pt-f" type="password" id="ncN" autocomplete="new-password" placeholder="Mínimo 8 caracteres, con letras y números">
+    <label class="pt-lab" for="ncC">Confirmar contraseña</label><input class="pt-inp pt-f" type="password" id="ncC" autocomplete="new-password">
+    ${msg ? `<div class="pt-err">${esc(msg)}</div>` : ''}
+    <button class="pt-btn p pt-f" style="margin-top:16px" id="ncGo">Guardar contraseña</button>
+    <button type="button" class="pt-back" id="ncBack">${ic('back')}Volver a iniciar sesión</button></form></div></div>`;
+  root.querySelector('#ncBack').onclick = () => { history.replaceState(null, '', location.pathname + '#admin'); pantallaLogin(); };
+  root.querySelector('#ptNc').onsubmit = async e => {
+    e.preventDefault();
+    const n = root.querySelector('#ncN').value, c = root.querySelector('#ncC').value;
+    if (n.length < 8 || !/[A-Za-z]/.test(n) || !/\d/.test(n)) return pantallaNuevaClave(correo, codigo, 'La contraseña debe tener al menos 8 caracteres, con letras y números.');
+    if (n !== c) return pantallaNuevaClave(correo, codigo, 'Las contraseñas no coinciden.');
+    const b = root.querySelector('#ncGo'); b.disabled = true; b.innerHTML = '<span class="pt-spin"></span>';
+    try {
+      const j = await api('nuevaClave', { correo, codigo, nueva: n });
+      if (!j.ok) return pantallaNuevaClave(correo, codigo, j.mensaje);
+      history.replaceState(null, '', location.pathname + '#admin'); toast('Contraseña guardada. Ya puedes entrar.'); pantallaLogin();
+    } catch (err) { pantallaNuevaClave(correo, codigo, 'No se pudo conectar. Revisa tu internet.'); }
+  };
 }
 
 /* ---------- estructura principal ---------- */
@@ -2401,6 +2447,8 @@ function demoApi(accion, d) {
       Object.assign(DB.users.find(u => u.correo === x.correo), x); return ok({ mensaje: 'Cambios guardados.' }); }
     case 'eliminarUsuario': DB.users = DB.users.filter(u => u.correo !== d.correo); return ok({ mensaje: 'Usuario eliminado.' });
     case 'restablecer': return ok({ mensaje: 'Se envió una contraseña nueva a ' + d.correo });
+    case 'olvide': return ok({ mensaje: 'Si el correo está registrado, te enviamos las instrucciones. Revisa también Correo no deseado.' });
+    case 'nuevaClave': return ok({});
   }
   return ok({});
 }
@@ -2408,8 +2456,8 @@ function demoApi(accion, d) {
 /* ---------- arranque ---------- */
 const link = document.getElementById('adminLink');
 if (link) { link.innerHTML = ic('lock') + 'Acceso administradores'; link.onclick = abrir; }
-window.addEventListener('hashchange', () => { if (location.hash === '#admin' && root.hidden) abrir(); });
-if (location.hash === '#admin') abrir();
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#admin') && root.hidden) abrir(); });
+if (location.hash.startsWith('#admin')) abrir();
 })();
 
 </script>
