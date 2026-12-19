@@ -1,0 +1,1 @@
+window.CONFIG_SERVIDOR = "https://defaulte9193073ba8b4e388647ba66872708.21.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/22/workflows/4e2d8685a9124f37b1e06e3695779df6/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=gqrW4FlzfSpuj8kH-42MzLlAIapkAp6XFhMTC-rn9s4";
